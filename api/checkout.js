@@ -4,6 +4,7 @@
 //   GET /api/checkout?p=PB-003                     public price (T1), as on the service pages
 //   GET /api/checkout?p=PB-003&t=T4&k=ZA&c=...&exp=...&sig=...   a client's own link, made with api/_checkout-link.mjs
 //       q = user count for per-user packages (at least the package minimum); a = quoted amount in cents for scoped work
+//       s=half = the first of two equal payments of a fixed-price package (signed links only), so the client can choose to pay in full or in halves
 //
 // Rules: the tier follows the client's business and is set on their proposal, never by the visitor, so anything but
 // the public T1 price needs a signed link; a tier other than T1 is honoured only for a country open at that tier.
@@ -25,7 +26,7 @@ export function resolve(q, now = Date.now(), env = process.env) {
   if (signed) {
     if (!verify(q, q.sig, env.CHECKOUT_SIGNING_SECRET)) return { status: 403, error: 'This payment link is not valid. Please ask us for a new one.' };
     if (!(Number(q.exp) * 1000 > now)) return { status: 410, error: 'This payment link has expired. Please ask us for a new one.' };
-  } else if (tier !== 'T1' || q.a || q.k || q.c) return { status: 403, error: 'This price needs the payment link from your proposal.' };
+  } else if (tier !== 'T1' || q.a || q.k || q.c || q.s) return { status: 403, error: 'This price needs the payment link from your proposal.' };
   const country = String(q.k || '').toUpperCase();
   if (tier !== 'T1' && MARKETS[country] !== tier) return { status: 403, error: 'This price is not available for that country yet.' };
   const p = pkg.price[tier];
@@ -36,23 +37,29 @@ export function resolve(q, now = Date.now(), env = process.env) {
     amount = Math.round(Number(q.a));
     if (!(amount >= p.min) || (p.max != null && amount > p.max)) return { status: 400, error: 'The quoted amount is outside the range for this package.' };
   }
+  let part = '';
+  if (q.s) {
+    if (q.s !== 'half') return { status: 400, error: 'Unknown payment split.' };
+    if (!p.amount || pkg.monthly) return { status: 400, error: 'Only a fixed-price package can be paid in two halves.' };
+    amount = Math.round(amount / 2); part = 'half';
+  }
   let qty = pkg.min_qty, adjustable = false;
   if (pkg.per_user) {
     if (q.q != null && q.q !== '') { qty = Math.round(Number(q.q)); if (!(qty >= pkg.min_qty && qty <= 10000)) return { status: 400, error: `This package needs at least ${pkg.min_qty} users.` }; }
     else if (signed) return { status: 400, error: 'This payment link is missing the user count.' };
     else adjustable = true; // public link: the client enters the user count at checkout, as the page says
   } else if (q.q && Number(q.q) !== 1) return { status: 400, error: 'This package is sold one at a time.' };
-  return { id: q.p, pkg, tier, amount, qty, adjustable, country, client: clean(q.c, 120), signed };
+  return { id: q.p, pkg, tier, amount, qty, adjustable, country, client: clean(q.c, 120), signed, part };
 }
 
 // The form body for POST https://api.stripe.com/v1/checkout/sessions
 export function sessionForm(r) {
   const f = new URLSearchParams();
-  const meta = { package: r.id, tier: r.tier, country: r.country, client_ref: r.client, price_book: UPDATED.slice(0, 10) };
+  const meta = { package: r.id, tier: r.tier, country: r.country, client_ref: r.client, price_book: UPDATED.slice(0, 10), payment: r.part ? 'first_half' : '' };
   f.set('mode', r.pkg.monthly ? 'subscription' : 'payment');
   f.set('line_items[0][price_data][currency]', 'usd');
   f.set('line_items[0][price_data][unit_amount]', String(r.amount));
-  f.set('line_items[0][price_data][product_data][name]', 'The Brenicks Group: ' + r.pkg.name + (r.pkg.per_user ? ' (per user)' : ''));
+  f.set('line_items[0][price_data][product_data][name]', 'The Brenicks Group: ' + r.pkg.name + (r.pkg.per_user ? ' (per user)' : '') + (r.part ? ', first of two payments' : ''));
   if (r.pkg.monthly) f.set('line_items[0][price_data][recurring][interval]', 'month');
   f.set('line_items[0][quantity]', String(r.qty));
   if (r.adjustable) { f.set('line_items[0][adjustable_quantity][enabled]', 'true'); f.set('line_items[0][adjustable_quantity][minimum]', String(r.pkg.min_qty)); f.set('line_items[0][adjustable_quantity][maximum]', '10000'); }
