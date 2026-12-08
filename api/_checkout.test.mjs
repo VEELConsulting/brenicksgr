@@ -73,4 +73,12 @@ x = await call(qs({ p: 'NOPE' })); ok(x.code === 404, 'unknown package');
 globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'bad' } }) });
 x = await call(qs({ p: 'PB-003' }), { STRIPE_SECRET_KEY: 'sk_test_123' }); ok(x.code === 502, 'Stripe error shows a retry page');
 
+// 5. Pay in halves: a signed link may ask for the first of two equal payments of a fixed-price package.
+r = resolve(link({ p: 'PB-010', s: 'half' }), Date.now(), env); ok(!r.error && r.amount === 125000 && r.part === 'half', 'half of $2,500 is $1,250');
+ok(sessionForm(r).get('line_items[0][price_data][product_data][name]').endsWith('first of two payments'), 'half is named on the checkout');
+ok(resolve({ p: 'PB-010', s: 'half' }, Date.now(), env).status === 403, 'unsigned half refused');
+ok(resolve({ ...link({ p: 'PB-010' }), s: 'half' }, Date.now(), env).status === 403, 'half added to a full-price link refused');
+ok(resolve(link({ p: 'PB-012', a: 1500000, s: 'half' }), Date.now(), env).status === 400, 'scoped work cannot be halved');
+ok(resolve(link({ p: 'PB-014', s: 'half' }), Date.now(), env).status === 400, 'a monthly plan cannot be halved');
+ok(resolve(link({ p: 'PB-010', s: 'third' }), Date.now(), env).status === 400, 'unknown split refused');
 console.log(`All ${n} checks passed (${fixed} signed tier links checked against the price book${book ? `, and ${priced} fixed prices against the exported book` : ''}).`);
