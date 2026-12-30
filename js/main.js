@@ -98,14 +98,33 @@
   // ── CONTACT FORM ───────────────────────────
   const form = document.getElementById('briefForm');
   if (form) {
-    form.addEventListener('submit', e => {
+    const btn = form.querySelector('button[type="submit"]'), label = btn.textContent;
+    const note = document.getElementById('briefNote');
+    const say = (text) => { note.textContent = text; note.hidden = !text; };
+    const mark = (names) => form.querySelectorAll('input[required], textarea[required]').forEach(f => { const bad = names.includes(f.name); f.setAttribute('aria-invalid', String(bad)); });
+    let id = '', busy = false; // one id per brief, so a second press after a weak signal is kept once
+    form.addEventListener('submit', async e => {
       e.preventDefault();
-      const btn = form.querySelector('button[type="submit"]');
-      btn.textContent = 'Sending…';
-      btn.disabled = true;
-      setTimeout(() => {
-        form.innerHTML = `<div class="form-success"><div class="form-success__icon">✓</div><h3>Message received.</h3><p>We'll be in touch within 24 hours.</p></div>`;
-      }, 1200);
+      if (busy) return;
+      const data = Object.fromEntries(new FormData(form));
+      const missing = ['firstName', 'lastName', 'email', 'message'].filter(k => !String(data[k] || '').trim());
+      if (!missing.includes('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email.trim())) missing.push('email');
+      mark(missing);
+      if (missing.length) { say('Please fill in the marked boxes, with an email address we can reply to.'); form.querySelector('[name="' + missing[0] + '"]').focus(); return; }
+      busy = true; say(''); btn.textContent = 'Sending…'; btn.disabled = true;
+      id = id || Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
+      let error = 'Your message did not go through. Please try again, or email hello@brenicks.com.';
+      try {
+        const r = await fetch('/api/brief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(data, { id })) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) {
+          form.innerHTML = `<div class="form-success" role="status" tabindex="-1"><div class="form-success__icon">✓</div><h3>Message received.</h3><p>We'll be in touch within 24 hours.</p></div>`;
+          form.firstElementChild.focus(); return;
+        }
+        if (j.error) error = j.error;
+        if (j.missing) mark(j.missing);
+      } catch (err) { /* no connection: what they wrote stays in the form */ }
+      busy = false; btn.textContent = label; btn.disabled = false; say(error);
     });
   }
 

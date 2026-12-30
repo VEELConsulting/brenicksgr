@@ -274,6 +274,8 @@
               <textarea id="message" name="message" placeholder="What are you building? What's the problem you're trying to solve? What does success look like? The more detail, the better." required></textarea>
             </div>
 
+            <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off" /></label></div>
+            <p class="form-note" id="briefNote" role="alert" hidden></p>
             <button type="submit" class="form-submit">Send Brief →</button>
           </form>
         </div>
@@ -286,6 +288,7 @@
   <script src="../js/main.js"></script>
   <script>
     (function () {
+      const plain = (t) => String(t).replace(/[^\w &-]/g, '').slice(0, 40); // the address bar is not to be trusted with markup
       // ── READ URL PARAMS ──────────────────────────────────
       const params = new URLSearchParams(window.location.search);
       const service = params.get('service'); // 'web-design' | 'salesforce'
@@ -367,7 +370,7 @@
         if (tier && tierLabels[tier]) {
           badgeBar.innerHTML = `Enquiring about: <strong>${tierLabels[tier]}</strong> · ${serviceLabels[service] || ''}`;
         } else {
-          badgeBar.innerHTML = `Service: <strong>${serviceLabels[service] || service}</strong>`;
+          badgeBar.innerHTML = `Service: <strong>${serviceLabels[service] || plain(service)}</strong>`;
         }
       }
 
@@ -378,7 +381,7 @@
         const bannerBack = document.getElementById('tierBannerBack');
 
         banner.style.display = 'flex';
-        bannerText.innerHTML = `You selected: <strong>${tierLabels[tier] || tier}</strong> · ${serviceLabels[service] || service}`;
+        bannerText.innerHTML = `You selected: <strong>${tierLabels[tier] || plain(tier)}</strong> · ${serviceLabels[service] || plain(service)}`;
 
         if (backUrls[service]) {
           bannerBack.href = backUrls[service];

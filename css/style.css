@@ -3,7 +3,8 @@
    Monaco · Switzerland · Oceana
    ============================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Satoshi:wght@300;400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
+@import url('https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,700&display=swap'); /* Satoshi lives at Fontshare; Google Fonts does not carry it */
 
 /* ── TOKENS ── */
 :root {
@@ -1468,6 +1469,9 @@ body:has(.nav__mobile.open) #bk-chat-btn { opacity: 0; pointer-events: none; tra
   box-shadow: 0 8px 24px rgba(0,0,0,0.12);
 }
 .form-submit:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.form-note { color: #B3402A; font-size: 0.95rem; margin: 0 0 1rem; }
+[data-theme="dark"] .form-note { color: #F0A08C; }
+.form-group [aria-invalid="true"] { border-color: #B3402A; }
 .form-success {
   text-align: center;
   padding: 3rem 2rem;
